@@ -178,6 +178,30 @@ transform: scale(0.9); /* makes button get smaller on click*/
     font-size: 1em;
 }
 
+#gamestoreSelect {
+    height: 3rem;
+    width: 9rem;
+    margin-left: 10px;
+    margin-right: 10px;
+    border-radius: 1em;
+    text-align: center;
+    background-color: rgba(0, 255, 242, 0.3);
+    color: aliceblue;
+    font-size: 0.9em;
+    border: 0px solid aliceblue;
+    font-weight: 700;
+    padding: 3px;
+
+    text-align: left;
+    padding-left: 15px;
+
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat: no-repeat;
+    background-position-x: right 8px;
+    background-position-y: center;
+}
+
     </style>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
 </head>
@@ -197,7 +221,13 @@ transform: scale(0.9); /* makes button get smaller on click*/
     <h1>Oceanic Gms</h1>
     <h3>Thanks to <a href="https://gn-math-t.github.io/">gn-math</a> for the games.</h3>
         <div style="margin: 6em;"></div>
-    <input id="search-gms" placeholder="Loading Search...">
+    <input id="search-gms" placeholder="Loading Search..."> 
+    
+    <select id="gamestoreSelect" name="" id="">
+        <option value="gn-math">GN-Math</option>
+        <option value="seraph">Seraph (NEW)</option>
+    </select>
+
         <div style="margin: 2em;"></div>
     <div id="gms-container">
 
@@ -231,6 +261,9 @@ transform: scale(0.9); /* makes button get smaller on click*/
 
 let globalVars = {}
 let searchInput = document.getElementById("search-gms");
+
+let seraphJsonUrl = "https://fastly.jsdelivr.net/gh/Bijeet-d/seraphGameStoreJson/seraph.json"
+let useSeraph = false;
 
 
         function createFrame() {
@@ -275,6 +308,10 @@ async function fetchText(url) {
             img.loading = 'lazy'
             img.alt = 'name'
 
+            img.onerror = () => {
+                img.src = "https://fastly.jsdelivr.net/gh/Bijeet-d/seraphGameStoreJson/gamesIcon.avif"
+            }
+
 			if (name == 'sandstone') {
 				OuterDiv.style.display = 'none';
 			}
@@ -295,6 +332,18 @@ async function fetchText(url) {
             let code = await fetch(locationOfCode);
             code = await code.text();
             code = code.replaceAll("cdn.jsdelivr.net", "fastly.jsdelivr.net")
+            
+            // data-r="c7a94e"
+
+            let doc = new DOMParser().parseFromString(code, "text/html")
+
+            doc.querySelectorAll("script[data-r='c7a94e']").forEach(el => el.remove());
+
+            code = doc.documentElement.outerHTML
+
+            if (locationOfCode.includes("a456pur/seraph")) {
+                code = getSeraphIndexHtmlToBeGood(code, locationOfCode)
+            }
 
             frame.contentDocument.open();
             frame.contentDocument.write(code);
@@ -305,14 +354,21 @@ async function fetchText(url) {
 
 
         async function createGmsFromJson() {
+            let gamesJson;
+
+            if (useSeraph) {
+                gamesJson = await getSeraphJson()
+            } else {
+                gamesJson = await (await fetch("https://fastly.jsdelivr.net/gh/freebuisness/assets/zones.json")).json();    
+            }
             
-            let gamesJson = await (await fetch("https://fastly.jsdelivr.net/gh/freebuisness/assets/zones.json")).json();    
+            //let gamesJson = await getSeraphJson()
             window.gamesJson = gamesJson;
 
             console.log(window.gamesJson)
 
             gamesJson.forEach(el => {
-                if (el.id !== -1) { // no discord sugest games icon
+                if (el?.id !== -1) { // no discord sugest games icon
                     
                 
                 let name = el.name
@@ -320,7 +376,15 @@ async function fetchText(url) {
                     name = name.slice(0, 18) + "..."
                 }
                 let image = el.cover.replace('{COVER_URL}', 'https://fastly.jsdelivr.net/gh/freebuisness/covers@main');
-                let codeLocation = el.url.replace('{HTML_URL}', 'https://fastly.jsdelivr.net/gh/freebuisness/html@main');
+
+                let codeLocation
+
+                if (el.isSeraph) {
+                    codeLocation = el.url
+                    console.log(codeLocation)
+                } else {
+                    codeLocation = el.url.replace('{HTML_URL}', 'https://fastly.jsdelivr.net/gh/freebuisness/html@main');
+                }
                 //idk ovo is broken so fixed below
 
                 createCard(name, image, codeLocation)
@@ -417,7 +481,98 @@ searchInput.addEventListener("input", () => {
 
 		window.top.document.title = 'oceanic gms'
 		
+
+
+        //Seraph stuff
+
+function getSeraphIndexHtmlToBeGood(text, gameUrl) {
+
+    const doc = new DOMParser().parseFromString(text, 'text/html')
+
+    doc.querySelectorAll('script').forEach(script => {
+      if ((script.getAttribute("src") == "../../storage/js/cloak.js") || script.getAttribute("src") == "https://www.googletagmanager.com/gtag/js?id=G-7FN7LEVWXD") {
+          script.remove()
+      }       
+})
+
+
+//go from https://cdn.jsdelivr.net/gh/a456pur/seraph/games/GAME/index.html
+// to just GAME/index.html
+gameUrl = gameUrl.split("/").slice(-2).join("/") 
+
+
+let baseTag = doc.createElement("base")
+
+    baseTag.href = `https://raw.githack.com/a456pur/seraph/main/games/${gameUrl}`
+
+    doc.head.prepend(baseTag)
+
+    return doc.documentElement.outerHTML
+
+}
+
+//name cover url
+async function getSeraphJson() {
+  const res = await fetch(seraphJsonUrl)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const json = await res.json()
+
+  json.forEach(obj => {
+    obj.img = obj.img.slice(11)
+    obj.img = "https://fastly.jsdelivr.net/gh/a456pur/seraph/images/thumbnails" + obj.img
+
+
+
+    obj.cover = obj.img
+    //name
+    obj.url = obj.url.slice(8)
+    obj.url = "https://fastly.jsdelivr.net/gh/a456pur/seraph/games/"  + obj.url
+    console.log(obj.url)
+
+    obj.isSeraph = true;
+  })
+
+  return json
+}
+
+/*
+seraph json format:
+
+  {
+    "name": "NAME",
+    "img": "/IMG.idkformat",
+    "url": "/game/index.html"
+  },
+*/
+
+function switchGameStore(gamestore) {
+    if (gamestore == "seraph") { //if should be seraph
+        useSeraph = true
+
+        document.querySelector("#gms-container").innerHTML = ""
+
+        defineVarsAfterGamesJsonIsDefined()
+    } else if (gamestore == "gn-math"){
+        useSeraph = false
+
+        document.querySelector("#gms-container").innerHTML = ""
+
+        defineVarsAfterGamesJsonIsDefined()
+    }
+}
+
+document.querySelector("#gamestoreSelect").addEventListener("change", (e) => {
+    switchGameStore(e.target.value)
+})
+
     </script>
     <script src="https://bijeet-d.github.io/bijeet-edu.github.io/extras/learn.js"></script>
+
+    <!--
+    GIVES MALWARE ADS for some reason, need 2 fix
+    NVM fixed!! :)
+
+    pls gn-math why do you have 2 do this
+    -->
 </body>
 </html>
